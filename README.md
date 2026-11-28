@@ -2,10 +2,15 @@
 
 # Belate
 
+[![CI](https://github.com/lucasfreirec/belate/actions/workflows/ci.yml/badge.svg)](https://github.com/lucasfreirec/belate/actions/workflows/ci.yml)
+
 How late is the RER B, really? Belate records every train of Paris's RER B line from
 real-time data, around the clock, and shows its punctuality by branch, station and hour,
 where trains lose time, how many are cancelled, and alerts you when your commute is
 disrupted.
+
+**Live: [belate.dev](https://belate.dev)**, collecting since 28 November 2026. API
+documentation at [belate.dev/api/docs](https://belate.dev/api/docs).
 
 Built with Python (FastAPI, Celery, SQLAlchemy), PostgreSQL, Redis, React and TypeScript.
 Packaged in Docker, with Kubernetes manifests (k3s) and a GitHub Actions release pipeline,
@@ -39,8 +44,20 @@ flowchart LR
     graf --> prom
 ```
 
-Only the web container is reachable from the internet; it serves the frontend and forwards
-`/api` to the API. Prometheus and Grafana stay inside the cluster.
+- **Only the web container is reachable from the internet.** It serves the frontend and
+  forwards `/api` to the API. nginx blocks `/api/metrics`; Prometheus scrapes the API
+  directly inside the cluster, and it and Grafana are not published. nginx passes the
+  client's address to the API, which rate-limits on it.
+- **One application image** (`deploy/docker/Dockerfile`) runs the API, the workers, the
+  scheduler and the migrations; the command chooses the role. A **web image**
+  (`deploy/docker/web.Dockerfile`) serves the built frontend with nginx. Both run as a
+  regular user.
+- **Two workers, one scheduler.** Polling goes on while a worker restarts. Each worker runs
+  one task at a time: parsing the global feed takes about 450 MB.
+- **Every application pod migrates the database before it starts**, under a PostgreSQL lock,
+  so pods starting together take turns.
+- **A nightly dump** of the database goes to its own volume, kept 14 days.
+  `deploy/k8s/backup.sh` takes one on demand, lists them and restores one.
 
 ## How it works
 
@@ -61,8 +78,8 @@ its limit of 1,000 requests a day.
 
 ## Running it
 
-Three ways, from the lightest to the closest to production. All read `.env` (copy
-`.env.example`; `PRIM_API_KEY` is the only value you must add).
+Two ways. Both read `.env` (copy `.env.example`; `PRIM_API_KEY` is the only value you must
+add).
 
 **Development**: the code runs on your machine, PostgreSQL and Redis in Docker. See
 [Development](#development) below.
@@ -77,34 +94,8 @@ The frontend is on http://localhost:8080 and the API behind it under `/api` (doc
 at `/api/docs`). Grafana is on http://localhost:3001 and Prometheus on http://localhost:9091.
 `make stack-down` stops it and keeps the data.
 
-**Kubernetes on minikube**:
-
-```sh
-make k8s-up       # starts minikube, builds and loads the images, creates the secrets, deploys
-make k8s-open     # frontend on localhost:8081, Grafana on 3002, Prometheus on 9092
-make k8s-status   # pods, data age, quota used
-make k8s-down     # stops minikube; everything in it is kept
-```
-
-The manifests are in `deploy/k8s/`: a Kustomize base, a `dev` overlay for minikube and a
-`prod` overlay for the server. Secrets are created from `.env` by
-`deploy/k8s/create-secrets.sh` and never stored in the repository.
-
-How the pieces fit:
-
-- **One application image** (`deploy/docker/Dockerfile`) runs the API, the workers, the
-  scheduler and the migrations; the command chooses the role. A **web image**
-  (`deploy/docker/web.Dockerfile`) serves the built frontend with nginx and forwards `/api`
-  to the API. Both run as a regular user.
-- **Only the web container is published.** nginx blocks `/api/metrics`; Prometheus scrapes
-  the API directly inside the network. nginx passes the client's address to the API, which
-  rate-limits on it.
-- **Two workers, one scheduler.** Polling goes on while a worker restarts. Each worker runs
-  one task at a time: parsing the global feed takes about 450 MB.
-- **Every application pod migrates the database before it starts**, under a PostgreSQL lock,
-  so pods starting together take turns.
-- **A nightly dump** of the database goes to its own volume, kept 14 days.
-  `deploy/k8s/backup.sh` takes one on demand, lists them and restores one.
+To try the Kubernetes manifests locally on minikube, see
+[Kubernetes](docs/runbook.md#kubernetes) in the runbook.
 
 ## API
 
@@ -196,7 +187,7 @@ make down    # stop PostgreSQL and Redis
 The backend is type-checked with mypy in strict mode, and its integration tests run against
 real PostgreSQL and Redis instances started in containers.
 
-Copy `.env.example` to `.env` and add a PRIM API key to poll the real APIs:
+With a PRIM API key in `.env`, poll the real APIs:
 
 ```sh
 make migrate   # create the tables
@@ -208,6 +199,12 @@ make status    # data age and quota used today
 Never commit `.env`.
 
 ## Deployment
+
+Production is a single cloud VM running k3s. Traefik, the ingress controller that comes with
+k3s, receives the traffic for belate.dev, and cert-manager obtains and renews its HTTPS
+certificate from Let's Encrypt. The manifests are in `deploy/k8s/`: a Kustomize base, a
+`dev` overlay for minikube and a `prod` overlay for the server. Secrets are created from an
+env file by `deploy/k8s/create-secrets.sh` and never stored in the repository.
 
 A version tag (`git tag v0.1.0 && git push origin v0.1.0`) runs the release workflow: the
 tests, then both images built for x86 and ARM and pushed to GitHub's registry, then the

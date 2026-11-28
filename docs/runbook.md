@@ -192,8 +192,17 @@ Restore into an empty database only; stop `worker` and `beat` first.
 
 ## Kubernetes
 
-The same system runs on Kubernetes from `deploy/k8s/`. On minikube, `make k8s-up` does every
-step below; on another cluster, run them with that cluster's context.
+The same system runs on Kubernetes from `deploy/k8s/`. To try it locally on minikube:
+
+```sh
+make k8s-up       # starts minikube, builds and loads the images, creates the secrets, deploys
+make k8s-open     # frontend on localhost:8081, Grafana on 3002, Prometheus on 9092
+make k8s-status   # pods, data age, quota used
+make k8s-down     # stops minikube; everything in it is kept
+```
+
+`make k8s-up` does every step below; on another cluster, run them with that cluster's
+context.
 
 ```sh
 deploy/k8s/create-secrets.sh .env          # secrets from the env file
