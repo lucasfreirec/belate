@@ -59,6 +59,59 @@ flowchart LR
 - **A nightly dump** of the database goes to its own volume, kept 14 days.
   `deploy/k8s/backup.sh` takes one on demand, lists them and restores one.
 
+## How it works
+
+A scheduler triggers three polling tasks against the Île-de-France Mobilités PRIM APIs:
+
+| What | How often | Why |
+|---|---|---|
+| Next departures for the whole network | every 2 minutes | every RER B train at every station |
+| Next departures at one station | every minute at commute hours | fresher data at one chosen station |
+| Traffic info | every 5 minutes | disruptions |
+
+Each train at each station becomes one row in PostgreSQL, updated at every poll until the
+train has left, was cancelled, or disappeared. A quota guard in Redis keeps every API under
+its limit of 1,000 requests a day.
+
+### One poll
+
+A global poll, from the scheduler to the database:
+
+```mermaid
+sequenceDiagram
+    participant beat as beat (scheduler)
+    participant broker as Redis (broker)
+    participant worker
+    participant guard as Redis (quota, counters)
+    participant PRIM
+    participant db as PostgreSQL
+
+    Note over beat: every even minute
+    beat->>broker: poll_global (run in 20 s, expires in 110 s)
+    broker->>worker: pop (atomic)
+    worker->>guard: acquire(GLOBAL)
+    Note over guard: under the daily cap and<br/>90 s since the last request:<br/>count it
+    guard-->>worker: OK
+    worker->>PRIM: GET estimated-timetable
+    alt timeout, HTTP 429 or 5xx
+        worker->>guard: acquire(GLOBAL, retry) from a reserve of 100
+        worker->>PRIM: retry after 2 s, then 4 s (3 attempts at most)
+    end
+    PRIM-->>worker: feed, and the requests left today
+    worker->>guard: align today's count with PRIM's
+    Note over worker: parse: keep the RER B departures
+    worker->>db: lock, load the rows this feed touches
+    Note over worker: merge each observation into its row,<br/>close the departures gone from the feed
+    worker->>db: commit
+    worker->>guard: add to the counters Prometheus reads
+```
+
+PRIM rebuilds the global feed just after each even minute, so polling 20 seconds later gets
+every version while it is fresh. A poll that has not started after 110 seconds is dropped:
+the next one replaces it. A request PRIM refuses for good (a bad key, a malformed request)
+is not retried, and a poll that fails is logged and counted, never raised, so the worker
+carries on ([app/ingest/polling.py](app/ingest/polling.py)).
+
 ### Duplicate polls
 
 Exactly-once delivery doesn't exist between processes: a lost acknowledgment, the broker
@@ -104,20 +157,6 @@ sequenceDiagram
 3. **Idempotent writes.** Each train at each station is one row, unique in the database,
    updated by every observation. Storing the same feed twice leaves the same state
    ([app/ingest/lifecycle.py](app/ingest/lifecycle.py)).
-
-## How it works
-
-A scheduler triggers three polling tasks against the Île-de-France Mobilités PRIM APIs:
-
-| What | How often | Why |
-|---|---|---|
-| Next departures for the whole network | every 2 minutes | every RER B train at every station |
-| Next departures at one station | every minute at commute hours | fresher data at one chosen station |
-| Traffic info | every 5 minutes | disruptions |
-
-Each train at each station becomes one row in PostgreSQL, updated at every poll until the
-train has left, was cancelled, or disappeared. A quota guard in Redis keeps every API under
-its limit of 1,000 requests a day.
 
 - [docs/data.md](docs/data.md): what the PRIM data contains, and the definitions used.
 - [docs/runbook.md](docs/runbook.md): how to deploy and operate it.
