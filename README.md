@@ -59,6 +59,52 @@ flowchart LR
 - **A nightly dump** of the database goes to its own volume, kept 14 days.
   `deploy/k8s/backup.sh` takes one on demand, lists them and restores one.
 
+### Duplicate polls
+
+Exactly-once delivery doesn't exist between processes: a lost acknowledgment, the broker
+redelivering a task it believes lost, or a restarted scheduler replaying an overdue poll
+can all run the same poll twice, and every duplicate spends the daily quota. Rather than
+trusting the queue, Belate makes duplicates harmless where the side effects happen. Here, a
+restarted scheduler replays an overdue poll just before the regular one:
+
+```mermaid
+sequenceDiagram
+    participant beat as beat (scheduler)
+    participant broker as Redis (broker)
+    participant A as worker A
+    participant B as worker B
+    participant guard as Redis (quota guard)
+    participant PRIM
+    participant db as PostgreSQL
+
+    Note over beat: restart: replays the overdue poll
+    beat->>broker: poll_global
+    broker->>A: pop (atomic)
+    Note over beat: regular schedule
+    beat->>broker: poll_global
+    broker->>B: pop (atomic)
+    A->>guard: acquire(GLOBAL)
+    Note over guard: no request in the last 90 s:<br/>count it, last = now
+    guard-->>A: OK
+    A->>PRIM: GET estimated-timetable
+    B->>guard: acquire(GLOBAL)
+    Note over guard: less than 90 s since the last request
+    guard-->>B: TooSoon: nothing sent, nothing counted
+    PRIM-->>A: feed
+    A->>db: merge by (train, station)
+    Note over db: same observation twice<br/>leaves the same row
+```
+
+1. **One scheduler.** Its deployment uses the `Recreate` strategy, so an update stops the
+   old scheduler before starting the new one, instead of running both for a moment.
+2. **A check before every request to PRIM.** A Lua script in Redis enforces the daily cap
+   and a minimum interval between requests in one atomic step, so two workers can never
+   both pass it. A second global poll within 90 seconds is refused before anything is
+   sent ([app/prim/quota.py](app/prim/quota.py)).
+3. **Idempotent writes.** Each train at each station is one row, unique in the database,
+   updated by every observation. Storing the same feed twice leaves the same state
+   ([app/ingest/lifecycle.py](app/ingest/lifecycle.py)).
+
 ## How it works
 
 A scheduler triggers three polling tasks against the Île-de-France Mobilités PRIM APIs:
