@@ -7,7 +7,7 @@
 # Reads PRIM_API_KEY and POSTGRES_PASSWORD (required), API_TOKEN (optional: without it the
 # subscription endpoints are closed) and GRAFANA_PASSWORD (default "admin", for local use
 # only). Set KUBECTL to choose the cluster, for example KUBECTL="kubectl --context minikube",
-# or KUBECTL="ssh deploy@SERVER kubectl" for the server. The secrets are built on this machine
+# or KUBECTL="ssh USER@SERVER sudo kubectl" for the server. The secrets are built on this machine
 # and sent on standard input, never on a command line.
 set -euo pipefail
 

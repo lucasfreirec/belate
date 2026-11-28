@@ -4,8 +4,9 @@ How to run and look after Belate in production: a single server running k3s, dep
 the release workflow. The collector polls PRIM around the clock and stores the history in
 PostgreSQL; everything else reads that history.
 
-Commands that start with `ssh deploy@SERVER` run on the server as the `deploy` user, which
-the bootstrap creates and which is allowed to run `kubectl`.
+`USER` is your own administrator account on the server (`azureuser` on Azure, for example):
+commands that start with `ssh USER@SERVER sudo kubectl` run `kubectl` there as root. The
+`deploy` user that the bootstrap creates is for the release workflow only.
 
 ## Set up the server
 
@@ -16,18 +17,19 @@ Once, on a new machine.
    ARM. Ports 22, 80 and 443 open to the internet; 6443 closed.
 2. **A host name** pointing at its address (an `A` record), for example
    `belate.example.org`. Let's Encrypt needs it to issue the HTTPS certificate.
-3. **A deploy key** for the release workflow, on your machine:
+3. **A deploy key** for the release workflow, on your machine and outside the repository
+   (it has no passphrase):
 
    ```sh
-   ssh-keygen -t ed25519 -N "" -C github-actions-deploy -f belate-deploy
+   ssh-keygen -t ed25519 -N "" -C github-actions-deploy -f ~/belate-deploy
    ```
 
 4. **Bootstrap** (installs k3s, cert-manager with a Let's Encrypt issuer, and the `deploy`
    user with the public key):
 
    ```sh
-   scp deploy/server/bootstrap.sh deploy/server/cluster-issuer.yaml root@SERVER:
-   ssh root@SERVER "bash bootstrap.sh '$(cat belate-deploy.pub)'"
+   scp deploy/server/bootstrap.sh deploy/server/cluster-issuer.yaml USER@SERVER:
+   ssh USER@SERVER "sudo bash bootstrap.sh '$(cat ~/belate-deploy.pub)'"
    ```
 
 5. **Secrets**: copy `.env.example` to `.env.server` (git-ignored), set `PRIM_API_KEY` and
@@ -35,15 +37,15 @@ Once, on a new machine.
    (`openssl rand -hex 24` each), then:
 
    ```sh
-   KUBECTL="ssh deploy@SERVER kubectl" deploy/k8s/create-secrets.sh .env.server
+   KUBECTL="ssh USER@SERVER sudo kubectl" deploy/k8s/create-secrets.sh .env.server
    ```
 
    Do not run a collector elsewhere with the same PRIM key: both would share its quota.
 
 6. **GitHub** (repository Settings): variables `DEPLOY_HOST` (the server's address) and
-   `PUBLIC_HOST` (the host name); secrets `DEPLOY_SSH_KEY` (contents of `belate-deploy`) and
-   `DEPLOY_KNOWN_HOSTS` (output of `ssh-keyscan SERVER`). Then delete `belate-deploy` from
-   your machine.
+   `PUBLIC_HOST` (the host name); secrets `DEPLOY_SSH_KEY` (contents of `~/belate-deploy`) and
+   `DEPLOY_KNOWN_HOSTS` (output of `ssh-keyscan SERVER`). Then delete `~/belate-deploy` and
+   `~/belate-deploy.pub` from your machine.
 
 7. **First release**: `git tag v0.1.0 && git push origin v0.1.0`. After it, make the two
    packages `belate-app` and `belate-web` public on GitHub (Packages, Package settings),
@@ -64,7 +66,7 @@ git tag v0.2.0 && git push origin v0.2.0
 already published for that tag, without rebuilding. Without GitHub:
 
 ```sh
-deploy/k8s/render-release.sh v0.1.0 belate.example.org | ssh deploy@SERVER kubectl apply -f -
+deploy/k8s/render-release.sh v0.1.0 belate.example.org | ssh USER@SERVER sudo kubectl apply -f -
 ```
 
 Migrations are not undone by a rollback: each pod upgrades the database before starting,
@@ -74,15 +76,15 @@ previous version still works with the newer schema.
 **Watch it**:
 
 ```sh
-ssh deploy@SERVER kubectl -n belate get pods
-ssh deploy@SERVER kubectl -n belate logs deployment/worker -f
-ssh deploy@SERVER kubectl -n belate exec deployment/worker -- python -m app.status
+ssh USER@SERVER sudo kubectl -n belate get pods
+ssh USER@SERVER sudo kubectl -n belate logs deployment/worker -f
+ssh USER@SERVER sudo kubectl -n belate exec deployment/worker -- python -m app.status
 ```
 
 **Grafana and Prometheus** are not published. Through an SSH tunnel:
 
 ```sh
-ssh -L 3000:localhost:3000 deploy@SERVER kubectl -n belate port-forward service/grafana 3000:3000
+ssh -L 3000:localhost:3000 USER@SERVER sudo kubectl -n belate port-forward service/grafana 3000:3000
 ```
 
 then open http://localhost:3000 (user `admin`, the `GRAFANA_PASSWORD` of `.env.server`).
@@ -241,8 +243,8 @@ kubectl -n belate scale deployment/worker --replicas=2
 Generate a new key on the PRIM portal and replace `PRIM_API_KEY` in `.env.server`. Then:
 
 ```sh
-KUBECTL="ssh deploy@SERVER kubectl" deploy/k8s/create-secrets.sh .env.server
-ssh deploy@SERVER kubectl -n belate rollout restart deployment/worker deployment/beat
+KUBECTL="ssh USER@SERVER sudo kubectl" deploy/k8s/create-secrets.sh .env.server
+ssh USER@SERVER sudo kubectl -n belate rollout restart deployment/worker deployment/beat
 ```
 
 With the Compose collector: replace it in `.env`, then `make collector-up`.

@@ -6,7 +6,7 @@
 # TAG is the image tag pushed by the release workflow (v0.1.0); HOST the public host name
 # (belate.example.org). Used by the release workflow, for a manual deploy and to roll back:
 #
-#   deploy/k8s/render-release.sh v0.1.0 belate.example.org | ssh deploy@SERVER kubectl apply -f -
+#   deploy/k8s/render-release.sh v0.1.0 belate.example.org | ssh USER@SERVER sudo kubectl apply -f -
 set -euo pipefail
 
 tag=${1:-}
