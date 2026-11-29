@@ -18,6 +18,8 @@ import {
 } from '../lib/format'
 
 type Window = '7d' | '30d'
+// Groups with fewer departures than this are left out: too few to say anything.
+const MIN_DEPARTURES = 50
 const NO_DATA = 'No trains were recorded in this period yet.'
 
 /** The headline figures of the period: punctuality, where and when it is worst, cancellations. */
@@ -26,7 +28,7 @@ export function Insights() {
   const overall = useApi(`overall:${window}`, () => api.punctuality({ window }))
   const byHour = useApi(`hour:${window}`, () => api.punctuality({ window, groupBy: ['hour'] }))
   const byBranch = useApi(`branch:${window}`, () =>
-    api.punctuality({ window, groupBy: ['branch', 'direction'] }),
+    api.punctuality({ window, groupBy: ['branch'] }),
   )
   const cancellations = useApi(`cancellations:${window}`, () => api.cancellations(window))
   const south = useApi(`segments:south:${window}`, () => api.segments('southbound', window))
@@ -127,15 +129,22 @@ export function Insights() {
           >
             {(data) => (
               <BarList
-                title="Average delay by destination"
-                formatValue={formatMinutes}
+                title="Departures over 5 min late, by destination"
+                formatValue={formatPercent}
                 bars={data.rows
-                  .filter((row) => row.avg_delay_seconds !== null && row.group.branch !== null)
-                  .sort((a, b) => (b.avg_delay_seconds ?? 0) - (a.avg_delay_seconds ?? 0))
+                  // The share late, not the average: early departures pull an average down
+                  // and hide a long tail of late ones.
+                  .filter(
+                    (row) =>
+                      row.late_share !== null &&
+                      row.group.branch !== null &&
+                      row.trains >= MIN_DEPARTURES,
+                  )
+                  .sort((a, b) => (b.late_share ?? 0) - (a.late_share ?? 0))
                   .map((row) => ({
                     label: `To ${branchName(row.group.branch)}`,
-                    value: row.avg_delay_seconds ?? 0,
-                    detail: `${formatPercent(row.late_share)} over 5 min late`,
+                    value: row.late_share ?? 0,
+                    detail: `average ${formatMinutes(row.avg_delay_seconds)}, 1 in 10 over ${formatMinutes(row.p90_delay_seconds)}, ${formatCount(row.trains)} departures`,
                   }))}
               />
             )}

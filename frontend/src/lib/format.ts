@@ -81,7 +81,7 @@ const BRANCH_NAMES: Record<string, string> = {
   mitry: 'Mitry – Claye',
   robinson: 'Robinson',
   saint_remy: 'Saint-Rémy',
-  trunk: 'Central section',
+  trunk: 'the central section (short runs)',
 }
 
 export function branchName(branch: string | number | null | undefined): string {

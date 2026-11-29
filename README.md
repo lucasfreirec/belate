@@ -73,6 +73,49 @@ Each train at each station becomes one row in PostgreSQL, updated at every poll 
 train has left, was cancelled, or disappeared. A quota guard in Redis keeps every API under
 its limit of 1,000 requests a day.
 
+### Data model
+
+```mermaid
+flowchart LR
+    departures["<b>departures</b><br/>one row per train per station<br/>unique on (journey_ref, station_ref)<br/>times, outcome, delay"]
+    stations["<b>stations</b><br/>ref: primary key<br/>name, section, position"]
+    subscriptions["<b>subscriptions</b><br/>id: primary key<br/>station_ref → stations<br/>direction, days, time window, webhook"]
+    alerts["<b>alerts</b><br/>id: primary key<br/>subscription_id → subscriptions<br/>kind, opened, resolved, notified"]
+    disruptions["<b>disruptions</b><br/>id: primary key<br/>title, periods, stations named"]
+
+    subscriptions -- "foreign key" --> stations
+    alerts -- "foreign key,<br/>deleted with its subscription" --> subscriptions
+    departures -. "same ids,<br/>no foreign key" .-> stations
+```
+
+An arrow goes from the table holding a reference to the table it points to. Each train
+at each station is one row of `departures` (26 columns),
+unique on `journey_ref` and `station_ref`, inserted the first time a feed lists it and
+updated at every poll until it closes. The link from `departures` to `stations` is not a
+foreign key, so that a station unknown to the reference list can never make a poll fail.
+
+The `outcome` of a row follows this lifecycle. Only the global feed lists every departure,
+so rows are closed after global polls only:
+
+```mermaid
+stateDiagram-v2
+    [*] --> open : first listed by a feed
+    open --> open : listed again, row updated
+    open --> cancelled : over, last status CANCELLED
+    open --> departed : over, not cancelled
+    open --> unknown : left the feed more than 5 min before its time
+    unknown --> open : listed again
+    departed --> [*]
+    cancelled --> [*]
+```
+
+A departure is over when the latest global feed no longer lists it, or still lists it
+20 minutes after its expected time. One that leaves the feed well before its time is
+neither counted as cancelled nor as on time: it stays `unknown`, and reopens if a feed lists
+it again ([app/ingest/lifecycle.py](app/ingest/lifecycle.py)). Closing a row computes its
+delay, its hour in Paris time and whether its last prediction was recent enough to be
+reliable, so the analytics read indexed columns instead of recomputing them.
+
 ### One poll
 
 A global poll, from the scheduler to the database:

@@ -112,7 +112,7 @@ describe('formatAge', () => {
 
 test('branch and direction names', () => {
   expect(branchName('saint_remy')).toBe('Saint-Rémy')
-  expect(branchName('trunk')).toBe('Central section')
+  expect(branchName('trunk')).toBe('the central section (short runs)')
   expect(branchName(null)).toBe('Unknown')
   expect(directionName('northbound')).toBe('Northbound')
   expect(directionName(null)).toBe('Unknown')
