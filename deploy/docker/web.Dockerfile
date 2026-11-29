@@ -1,7 +1,10 @@
 # The frontend: built once with Node, then served by nginx, which also forwards /api to
 # the API. Build from the repository root: docker build -f deploy/docker/web.Dockerfile .
 
-FROM node:22-alpine AS build
+# The build runs on the builder's own architecture: its output is plain HTML and JavaScript,
+# the same for every platform, and Node under emulation (QEMU, for the ARM image) is slow and
+# can crash.
+FROM --platform=$BUILDPLATFORM node:22-alpine AS build
 WORKDIR /frontend
 # Dependencies first, so this layer is rebuilt only when the lock file changes.
 COPY frontend/package.json frontend/package-lock.json ./

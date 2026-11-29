@@ -44,6 +44,8 @@ jobs:
     permissions:
       contents: read
       packages: write
+    # A build stuck under emulation fails after this, instead of running for hours.
+    timeout-minutes: 30
     strategy:
       matrix:
         include:
