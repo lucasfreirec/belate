@@ -1,5 +1,4 @@
 import { useRoute } from './lib/route'
-import { Commute } from './pages/Commute'
 import { Insights } from './pages/Insights'
 import { Line } from './pages/Line'
 import { StationPage } from './pages/StationPage'
@@ -8,7 +7,6 @@ const LINKS = [
   { href: '#/', page: 'insights', label: 'Overview' },
   { href: '#/line', page: 'line', label: 'Line' },
   { href: '#/station', page: 'station', label: 'Station' },
-  { href: '#/commute', page: 'commute', label: 'My commute' },
 ] as const
 
 function App() {
@@ -31,7 +29,6 @@ function App() {
         {route.page === 'insights' && <Insights />}
         {route.page === 'line' && <Line />}
         {route.page === 'station' && <StationPage station={route.station} />}
-        {route.page === 'commute' && <Commute />}
       </main>
       <footer className="site-footer">
         Real-time data from Île-de-France Mobilités (PRIM). Times are Paris time.

@@ -5,6 +5,7 @@ import { api } from '../api/client'
 import { ApiError } from '../api/client'
 import type { Loaded } from '../hooks/useApi'
 import { formatMinutes } from '../lib/format'
+import { Commute } from '../pages/Commute'
 import { AsyncState } from './AsyncState'
 import { ColumnChart } from './ColumnChart'
 
@@ -238,8 +239,7 @@ describe('App', () => {
       created_at: '',
     })
     vi.spyOn(api, 'subscriptions').mockResolvedValue([])
-    window.location.hash = '#/commute'
-    render(<App />)
+    render(<Commute />)
 
     fireEvent.change(screen.getByLabelText(/API token/), { target: { value: 'secret' } })
     fireEvent.change(screen.getByLabelText(/Webhook address/), {
@@ -265,8 +265,7 @@ describe('App', () => {
     vi.spyOn(api, 'createSubscription').mockRejectedValue(
       new ApiError('target refused: the host resolves to a private or reserved address', 422),
     )
-    window.location.hash = '#/commute'
-    render(<App />)
+    render(<Commute />)
 
     fireEvent.change(screen.getByLabelText(/API token/), { target: { value: 'secret' } })
     fireEvent.change(screen.getByLabelText(/Webhook address/), {

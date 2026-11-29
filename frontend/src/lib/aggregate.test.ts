@@ -119,7 +119,8 @@ describe('routes', () => {
     ['', { page: 'insights' }],
     ['#/', { page: 'insights' }],
     ['#/line', { page: 'line' }],
-    ['#/commute', { page: 'commute' }],
+    // Commute alerts are not offered for now: the old address opens the overview.
+    ['#/commute', { page: 'insights' }],
     ['#/station', { page: 'station', station: null }],
     ['#/nonsense', { page: 'insights' }],
   ])('"%s" opens %o', (hash, route) => {

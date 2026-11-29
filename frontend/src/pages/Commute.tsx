@@ -11,7 +11,11 @@ function message(error: unknown): string {
   return error instanceof ApiError ? error.message : 'Something went wrong.'
 }
 
-/** Create and manage commute alerts. Needs the server's API token. */
+/**
+ * Create and manage commute alerts. Needs the server's API token.
+ *
+ * Not linked from the site for now (see "Future work" in the README); kept with its tests.
+ */
 export function Commute() {
   const stations = useApi('stations', api.stations)
   const [token, setToken] = useState('')

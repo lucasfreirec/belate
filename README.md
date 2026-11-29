@@ -6,8 +6,7 @@
 
 How late is the RER B, really? Belate records every train of Paris's RER B line from
 real-time data, around the clock, and shows its punctuality by branch, station and hour,
-where trains lose time, how many are cancelled, and alerts you when your commute is
-disrupted.
+where trains lose time and how many are cancelled.
 
 **Live: [belate.dev](https://belate.dev)**, collecting since 28 November 2026. API
 documentation at [belate.dev/api/docs](https://belate.dev/api/docs).
@@ -32,12 +31,10 @@ flowchart LR
         graf["Grafana"]
     end
     user(["Browser"])
-    hook(["Your webhook"])
 
     beat -- tasks --> redis --> worker
     worker -- "polls, within the quota" --> PRIM
     worker -- departures --> db
-    worker -- "commute alerts" --> hook
     user -- HTTPS --> web -- "/api" --> api
     api --> db
     prom -- "/metrics" --> api
@@ -79,12 +76,8 @@ its limit of 1,000 requests a day.
 flowchart LR
     departures["<b>departures</b><br/>one row per train per station<br/>unique on (journey_ref, station_ref)<br/>times, outcome, delay"]
     stations["<b>stations</b><br/>ref: primary key<br/>name, section, position"]
-    subscriptions["<b>subscriptions</b><br/>id: primary key<br/>station_ref → stations<br/>direction, days, time window, webhook"]
-    alerts["<b>alerts</b><br/>id: primary key<br/>subscription_id → subscriptions<br/>kind, opened, resolved, notified"]
     disruptions["<b>disruptions</b><br/>id: primary key<br/>title, periods, stations named"]
 
-    subscriptions -- "foreign key" --> stations
-    alerts -- "foreign key,<br/>deleted with its subscription" --> subscriptions
     departures -. "same ids,<br/>no foreign key" .-> stations
 ```
 
@@ -238,22 +231,10 @@ To try the Kubernetes manifests locally on minikube, see
 | `GET /waiting-time?station=...&direction=...` | Average wait by hour at a station |
 | `GET /disruptions?active=true` | Disruptions PRIM publishes for the line |
 | `GET /live?station=...` | Next trains at a station, with the time of the data |
-| `POST`, `GET`, `DELETE /subscriptions` | Commute alerts, sent to a webhook |
 
 `window` is a number of days or hours (`7d`, `24h`), up to 31 days.
 
-Reading is open and rate limited per client address. Subscriptions require
-`Authorization: Bearer <API_TOKEN>`; without an `API_TOKEN` in the configuration they are
-closed. A subscription watches one station and direction on chosen weekdays, in a Paris-time
-window, and notifies an `https` webhook once per incident:
-
-- a disruption published by PRIM that applies now to the line or the station
-- trains running well above the usual delay: the median of the last 30 minutes is over
-  5 minutes and over the usual 90th percentile for that hour, with at least 3 trains
-- 2 or more trains cancelled in the last 30 minutes
-
-Webhook URLs must resolve to public addresses only. This is checked when the subscription is
-created and before every notification, and redirects are not followed.
+Every endpoint is open, read-only and rate limited per client address.
 
 ## Frontend
 
@@ -264,7 +245,6 @@ created and before every notification, and redirects are not followed.
 - **Line**: a diagram of the line with each station coloured by its average delay, by
   direction and hour.
 - **Station**: the next trains, and the average wait and delay by hour.
-- **My commute**: create and delete alerts (needs the API token).
 
 Every chart has a table view, and every value shown on hover is also reachable with the
 keyboard.
@@ -339,6 +319,16 @@ tests, then both images built for x86 and ARM and pushed to GitHub's registry, t
 manifests applied on the server over SSH and a check of the live site. Rolling back is the
 same workflow run with an earlier tag. Setting up the server, secrets and HTTPS is described
 in [docs/runbook.md](docs/runbook.md).
+
+## Future work
+
+**Commute alerts.** A first version is in the code but not offered on the site: a
+subscription watches one station and direction in a weekly time window, and an `https`
+webhook is notified once per incident (a published disruption, delays well above the usual
+for that hour, or repeated cancellations). Webhook URLs are checked to resolve to public
+addresses only, before every notification. Before opening it to others it needs user
+accounts instead of a single shared token, webhook URLs encrypted at rest, and signed
+notifications.
 
 ## Data and licence
 

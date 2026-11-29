@@ -12,8 +12,12 @@ from app.api.schemas import SubscriptionIn, SubscriptionOut
 from app.db.models import Subscription
 from app.reference.stations import STATIONS_BY_REF
 
+# Not offered on the site for now, so left out of the public API documentation. The
+# endpoints still work for whoever holds the token.
 router = APIRouter(
-    prefix="/subscriptions", dependencies=[Depends(rate_limit), Depends(require_token)]
+    prefix="/subscriptions",
+    dependencies=[Depends(rate_limit), Depends(require_token)],
+    include_in_schema=False,
 )
 
 MAX_SUBSCRIPTIONS = 50
