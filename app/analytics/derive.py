@@ -14,6 +14,11 @@ SERVICE_DAY_STARTS_AT = timedelta(hours=3)
 # A prediction older than this when the train was due is too stale to count as the actual
 # time. It happens when collection stopped for a while.
 MAX_PREDICTION_AGE = timedelta(minutes=5)
+# A delay outside these bounds is a broken schedule in the feed, not a delay. On 29 November
+# 2026 a special train was published with a timetable 10 hours after it actually ran, so
+# each of its stops counted as 10 hours early and pulled the average delay to zero.
+MAX_EARLY = timedelta(minutes=10)
+MAX_LATE = timedelta(hours=3)
 
 
 def derive(departure: Departure) -> None:
@@ -31,7 +36,9 @@ def derive(departure: Departure) -> None:
     departure.local_hour = local.hour
     departure.delay_seconds = None if actual is None else round((actual - aimed).total_seconds())
     departure.reliable = (
-        actual is not None and departure.last_seen_at >= actual - MAX_PREDICTION_AGE
+        actual is not None
+        and departure.last_seen_at >= actual - MAX_PREDICTION_AGE
+        and -MAX_EARLY <= actual - aimed <= MAX_LATE
     )
 
 
@@ -45,7 +52,9 @@ SET service_date = (timezone('Europe/Paris', aimed_time) - interval '3 hours')::
         COALESCE(last_expected_departure, last_expected_arrival) - aimed_time)),
     reliable = COALESCE(
         last_seen_at >= COALESCE(last_expected_departure, last_expected_arrival)
-            - interval '5 minutes',
+            - interval '5 minutes'
+        AND COALESCE(last_expected_departure, last_expected_arrival) - aimed_time
+            BETWEEN interval '-10 minutes' AND interval '3 hours',
         false)
 WHERE outcome <> 'open' AND aimed_time IS NOT NULL
 """

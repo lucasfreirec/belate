@@ -13,6 +13,7 @@ function row(station: string, hour: number, trains: number, delay: number | null
     cancelled: 0,
     cancellation_rate: 0,
     avg_delay_seconds: delay,
+    median_delay_seconds: delay,
     p90_delay_seconds: delay,
     late_share: 0,
   }

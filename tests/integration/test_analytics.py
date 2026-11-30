@@ -59,6 +59,7 @@ class TestPunctuality:
         assert row.avg_delay_seconds == pytest.approx(195)
         # 90th percentile of 0, 60, 120, 600 with linear interpolation.
         assert row.p90_delay_seconds == pytest.approx(456)
+        assert row.median_delay_seconds == pytest.approx(90)
         # Only the train 600 seconds late is more than 5 minutes late.
         assert row.late_share == pytest.approx(0.25)
 
@@ -474,6 +475,11 @@ class TestDerivedFields:
             departure(aimed=datetime(2026, 10, 25, 0, 30, tzinfo=UTC), delay=30),
             departure(aimed=datetime(2026, 10, 25, 1, 30, tzinfo=UTC), delay=30),
             departure(delay=0, seen_until=MONDAY_8AM - timedelta(minutes=30)),
+            # Impossible delays, at and just past each bound.
+            departure(delay=-600),
+            departure(delay=-601),
+            departure(delay=3 * 3600),
+            departure(delay=3 * 3600 + 1),
         ]
         fields = ("delay_seconds", "service_date", "local_hour", "reliable")
         expected = {row.journey_ref: [getattr(row, name) for name in fields] for row in cases}

@@ -95,6 +95,7 @@ def get_punctuality(
                 cancelled=row.cancelled,
                 cancellation_rate=row.cancellation_rate,
                 avg_delay_seconds=row.avg_delay_seconds,
+                median_delay_seconds=row.median_delay_seconds,
                 p90_delay_seconds=row.p90_delay_seconds,
                 late_share=row.late_share,
             )

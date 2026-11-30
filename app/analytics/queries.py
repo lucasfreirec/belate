@@ -40,6 +40,9 @@ class PunctualityRow:
     cancelled: int
     cancellation_rate: float | None  # cancelled / (ran + cancelled)
     avg_delay_seconds: float | None
+    # Half of the departures that ran were less late than this. Unlike the average, a few
+    # extreme values cannot move it.
+    median_delay_seconds: float | None
     p90_delay_seconds: float | None
     late_share: float | None  # share of departures that ran more than 5 minutes late
 
@@ -114,6 +117,7 @@ def punctuality(
             func.count().filter(_RAN).label("trains"),
             func.count().filter(_CANCELLED).label("cancelled"),
             func.avg(_DELAY).filter(_RAN).label("avg_delay"),
+            func.percentile_cont(0.5).within_group(_DELAY).filter(_RAN).label("median_delay"),
             func.percentile_cont(0.9).within_group(_DELAY).filter(_RAN).label("p90_delay"),
             func.avg(late).filter(_RAN).label("late_share"),
         )
@@ -142,6 +146,7 @@ def punctuality(
                 cancelled=row["cancelled"],
                 cancellation_rate=row["cancelled"] / total if total else None,
                 avg_delay_seconds=_float(row["avg_delay"]),
+                median_delay_seconds=_float(row["median_delay"]),
                 p90_delay_seconds=_float(row["p90_delay"]),
                 late_share=_float(row["late_share"]),
             )

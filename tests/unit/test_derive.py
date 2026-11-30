@@ -46,6 +46,30 @@ def test_a_recent_prediction_is_reliable() -> None:
     assert closed(aimed, seen_after=-301).reliable is False
 
 
+def test_an_impossible_delay_is_not_reliable() -> None:
+    aimed = datetime(2026, 11, 16, 7, 0, tzinfo=UTC)
+
+    assert closed(aimed, delay=-600).reliable is True
+    assert closed(aimed, delay=-601).reliable is False
+    assert closed(aimed, delay=3 * 3600).reliable is True
+    assert closed(aimed, delay=3 * 3600 + 1).reliable is False
+
+
+def test_a_schedule_ten_hours_off_is_not_reliable() -> None:
+    # Train PJZZ13 on 29 November 2026: planned at 23:00 UTC, it ran at 12:49 UTC.
+    row = Departure(
+        aimed_departure=datetime(2026, 11, 29, 23, 0, tzinfo=UTC),
+        aimed_time=datetime(2026, 11, 29, 23, 0, tzinfo=UTC),
+        last_expected_departure=datetime(2026, 11, 29, 12, 49, tzinfo=UTC),
+        last_seen_at=datetime(2026, 11, 29, 12, 52, 1, tzinfo=UTC),
+    )
+
+    derive(row)
+
+    assert row.delay_seconds == -36660
+    assert row.reliable is False
+
+
 def test_a_terminus_uses_its_arrival() -> None:
     aimed = datetime(2026, 11, 16, 7, 0, tzinfo=UTC)
     row = Departure(

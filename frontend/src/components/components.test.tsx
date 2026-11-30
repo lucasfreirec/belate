@@ -142,6 +142,7 @@ describe('App', () => {
         cancelled: 0,
         cancellation_rate: null,
         avg_delay_seconds: null,
+        median_delay_seconds: null,
         p90_delay_seconds: null,
         late_share: null,
       },
@@ -187,6 +188,7 @@ describe('App', () => {
           cancelled: 312,
           cancellation_rate: 0.0244,
           avg_delay_seconds: 95,
+          median_delay_seconds: 70,
           p90_delay_seconds: 270,
           late_share: 0.081,
         },
@@ -198,7 +200,7 @@ describe('App', () => {
     const tiles = [...container.querySelectorAll('.stat-tile')].map((tile) => tile.textContent)
     expect(tiles).toEqual([
       'Departures observed12,480',
-      'Average delay1.6 min9 in 10 under 4.5 min',
+      'Typical delay1.2 min9 in 10 under 4.5 min',
       'More than 5 min late8.1%',
       'Cancelled2.4%312 departures',
     ])

@@ -81,8 +81,8 @@ export function Insights() {
             <div className="stat-row">
               <StatTile label="Departures observed" value={formatCount(row.trains)} />
               <StatTile
-                label="Average delay"
-                value={formatDelay(row.avg_delay_seconds)}
+                label="Typical delay"
+                value={formatDelay(row.median_delay_seconds)}
                 hint={`9 in 10 under ${formatMinutes(row.p90_delay_seconds)}`}
               />
               <StatTile label="More than 5 min late" value={formatPercent(row.late_share)} />
@@ -144,7 +144,7 @@ export function Insights() {
                   .map((row) => ({
                     label: `To ${branchName(row.group.branch)}`,
                     value: row.late_share ?? 0,
-                    detail: `average ${formatMinutes(row.avg_delay_seconds)}, 1 in 10 over ${formatMinutes(row.p90_delay_seconds)}, ${formatCount(row.trains)} departures`,
+                    detail: `typical ${formatDelay(row.median_delay_seconds)}, 1 in 10 over ${formatMinutes(row.p90_delay_seconds)}, ${formatCount(row.trains)} departures`,
                   }))}
               />
             )}

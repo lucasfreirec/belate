@@ -18,6 +18,7 @@ export interface PunctualityRow {
   cancelled: number
   cancellation_rate: number | null
   avg_delay_seconds: number | null
+  median_delay_seconds: number | null
   p90_delay_seconds: number | null
   late_share: number | null
 }

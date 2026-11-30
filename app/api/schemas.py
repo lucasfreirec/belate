@@ -27,6 +27,7 @@ class PunctualityRowOut(BaseModel):
     cancelled: int
     cancellation_rate: float | None
     avg_delay_seconds: float | None
+    median_delay_seconds: float | None
     p90_delay_seconds: float | None
     late_share: float | None
 
